@@ -98,7 +98,7 @@ class OnlineWeb(private val activity: ComponentActivity) {
 @Composable
 fun OnlineScreen(web: OnlineWeb) {
     BackHandler(enabled = web.view.canGoBack()) { web.view.goBack() }
-    Page("Online (saveeditonline.com)") {
+    Page("Online (saveeditonline.com)", large = false) {
         if (web.progress < 100) LinearWavyProgressIndicator(progress = { web.progress / 100f }, modifier = Modifier.fillMaxWidth())
         AndroidView(
             factory = { web.view.also { (it.parent as? android.view.ViewGroup)?.removeView(it) } },
