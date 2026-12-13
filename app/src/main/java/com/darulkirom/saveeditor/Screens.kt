@@ -185,8 +185,8 @@ fun EditorScreen(m: EditorModel) {
             if (busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             Text(
                 if (doc == null) tr(
-                    "Buka file save. File yang bukan teks diunggah ke saveeditonline.com untuk dikonversi.",
-                    "Open a save file. Non-text files are uploaded to saveeditonline.com for conversion.",
+                    "Buka file save (JSON, XML, INI, Base64, terkompres, Unity .dat). Format lain diunggah ke saveeditonline.com untuk dikonversi.",
+                    "Open a save file (JSON, XML, INI, Base64, compressed, Unity .dat). Other formats are uploaded to saveeditonline.com for conversion.",
                 )
                 else "Format: ${doc.format}"
             )
