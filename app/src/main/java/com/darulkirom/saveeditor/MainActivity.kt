@@ -24,7 +24,8 @@ class EditorModel : ViewModel() {
 
 /** Status versi dan pembaruan. Dicek otomatis sekali saat aplikasi dibuka. */
 class UpdateModel : ViewModel() {
-    var status by mutableStateOf("Versi ${BuildConfig.VERSION_NAME}")
+    /** Berupa fungsi supaya teks ikut berubah saat bahasa diganti. */
+    var status by mutableStateOf<() -> String>({ tr("Belum dicek", "Not checked yet") })
     var busy by mutableStateOf(false)
     var downloading by mutableStateOf(false)
     var release by mutableStateOf<Release?>(null)
@@ -43,9 +44,9 @@ class UpdateModel : ViewModel() {
             val latest = withContext(Dispatchers.IO) { Updater.latest() }
             if (latest.code > BuildConfig.VERSION_CODE) {
                 release = latest
-                status = "Tersedia versi 1.0.${latest.code}\n${latest.notes}"
-            } else status = "Sudah versi terbaru"
-        }.onFailure { status = "Gagal cek pembaruan: ${it.message}" }
+                status = { tr("Tersedia versi", "Version available") + " 1.0.${latest.code}\n${latest.notes}" }
+            } else status = { tr("Sudah versi terbaru", "You are up to date") }
+        }.onFailure { e -> status = { tr("Gagal cek pembaruan", "Update check failed") + ": ${e.message}" } }
         busy = false
     }
 
@@ -57,7 +58,7 @@ class UpdateModel : ViewModel() {
         runCatching {
             val file = withContext(Dispatchers.IO) { Updater.download(context, r) { progress = it } }
             Updater.install(context, file)
-        }.onFailure { status = "Gagal: ${it.message}" }
+        }.onFailure { e -> status = { tr("Gagal", "Failed") + ": ${e.message}" } }
         downloading = false
         busy = false
     }
@@ -66,24 +67,29 @@ class UpdateModel : ViewModel() {
 class MainActivity : ComponentActivity() {
     private val model: EditorModel by viewModels()
     private val update: UpdateModel by viewModels()
-    private val online = OnlineWeb(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Prefs.load(this)
         enableEdgeToEdge()
         setContent {
             var page by rememberSaveable { mutableIntStateOf(0) }
-            val pages = listOf("Editor" to Icons.Default.Edit, "Online" to Icons.Default.Search)
             LaunchedEffect(Unit) { update.autoCheck() }
             AppTheme {
+                val pages = listOf("Editor" to Icons.Default.Edit, tr("Setting", "Settings") to Icons.Default.Settings)
                 NavigationSuiteScaffold(navigationSuiteItems = {
                     pages.forEachIndexed { i, (label, icon) ->
-                        item(selected = page == i, onClick = { page = i }, icon = { Icon(icon, null) }, label = { Text(label, maxLines = 1) })
+                        item(
+                            selected = page == i,
+                            onClick = { page = i },
+                            icon = { BadgedBox(badge = { if (i == 1 && update.release != null) Badge() }) { Icon(icon, null) } },
+                            label = { Text(label, maxLines = 1) },
+                        )
                     }
                 }) {
                     when (page) {
-                        0 -> EditorScreen(model, update)
-                        else -> OnlineScreen(online)
+                        0 -> EditorScreen(model)
+                        else -> SettingsScreen(update)
                     }
                 }
             }

@@ -18,6 +18,7 @@ android {
         versionCode = run
         versionName = "1.0.$run"
         buildConfigField("String", "UPDATE_REPO", "\"$repo\"")
+        ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {
         create("testkey") {

@@ -5,8 +5,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -16,11 +14,9 @@ import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
 import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,7 +35,7 @@ fun Page(
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val back: @Composable () -> Unit = {
-        if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
+        if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Kembali", "Back")) }
     }
     Scaffold(
         modifier = if (large) Modifier.nestedScroll(scroll.nestedScrollConnection) else Modifier,
@@ -111,7 +107,7 @@ fun Browser(
             AnimatedPane {
                 val tile = tiles.firstOrNull { it.key == selected }
                 Page(tile?.title ?: "Detail", onBack = if (navigator.canNavigateBack()) ({ scope.launch { navigator.navigateBack() }; Unit }) else null) {
-                    if (tile == null) Text("Pilih salah satu kartu.") else key(tile.key) { detail(tile.key) }
+                    if (tile == null) Text(tr("Pilih salah satu kartu.", "Select a card.")) else key(tile.key) { detail(tile.key) }
                 }
             }
         },
@@ -119,19 +115,18 @@ fun Browser(
 }
 
 @Composable
-fun EditorScreen(m: EditorModel, update: UpdateModel) {
+fun EditorScreen(m: EditorModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var busy by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Field?>(null) }
-    var showUpdate by remember { mutableStateOf(false) }
 
     fun task(block: suspend () -> Unit) = scope.launch {
         busy = true
         val error = runCatching { block() }.exceptionOrNull()
         busy = false
-        if (error != null) snackbar.showSnackbar("Gagal: ${error.message}")
+        if (error != null) snackbar.showSnackbar(tr("Gagal", "Failed") + ": ${error.message}")
     }
 
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -144,7 +139,7 @@ fun EditorScreen(m: EditorModel, update: UpdateModel) {
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
-                        require(out.size() <= SaveCodec.MAX_BYTES) { "Maksimal 8 MB" }
+                        require(out.size() <= SaveCodec.MAX_BYTES) { tr("Maksimal 8 MB", "Maximum 8 MB") }
                     }
                     out.toByteArray()
                 }
@@ -166,7 +161,7 @@ fun EditorScreen(m: EditorModel, update: UpdateModel) {
                     val bytes = doc.write(changes)
                     context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
                 }
-                scope.launch { snackbar.showSnackbar("File tersimpan") }
+                scope.launch { snackbar.showSnackbar(tr("File tersimpan", "File saved")) }
             }
         }
     }
@@ -176,16 +171,11 @@ fun EditorScreen(m: EditorModel, update: UpdateModel) {
     Browser(
         title = "Save Editor",
         subtitle = m.fileName.ifEmpty { null },
-        tiles = groups.map { (name, list) -> Tile(name, name, "${list.size} nilai") },
+        tiles = groups.map { (name, list) -> Tile(name, name, "${list.size} " + tr("nilai", "values")) },
         snackbar = snackbar,
-        actions = {
-            IconButton({ showUpdate = true }) {
-                BadgedBox(badge = { if (update.release != null) Badge() }) { Icon(Icons.Default.Info, "Versi dan pembaruan") }
-            }
-        },
         fab = {
             if (doc != null) ExtendedFloatingActionButton(
-                text = { Text("Simpan (${m.edits.size})") },
+                text = { Text(tr("Simpan", "Save") + " (${m.edits.size})") },
                 icon = { Icon(Icons.Default.Done, null) },
                 onClick = { export.launch(m.fileName) },
             )
@@ -193,30 +183,29 @@ fun EditorScreen(m: EditorModel, update: UpdateModel) {
         header = {
             if (busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             Text(
-                if (doc == null) "Buka file save: .dat, JSON, XML, INI, atau terkompres. File biner yang formatnya belum dikenali dibuka dalam mode hex."
+                if (doc == null) tr("Buka file save: JSON, XML, INI, Base64, atau terkompres.", "Open a save file: JSON, XML, INI, Base64, or compressed.")
                 else "Format: ${doc.format}"
             )
             Button(onClick = { open.launch(arrayOf("*/*")) }, enabled = !busy, shapes = ButtonDefaults.shapes()) {
-                Text(if (doc == null) "Pilih file" else "Ganti file")
+                Text(if (doc == null) tr("Pilih file", "Choose file") else tr("Ganti file", "Change file"))
             }
         },
     ) { group ->
         var query by remember { mutableStateOf("") }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("Cari nama atau nilai") }, leadingIcon = { Icon(Icons.Default.Search, null) })
+            label = { Text(tr("Cari nama atau nilai", "Search name or value")) }, leadingIcon = { Icon(Icons.Default.Search, null) })
         val list = groups[group].orEmpty().filter { it.name.contains(query, true) || (m.edits[it.id] ?: it.value).contains(query, true) }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             items(list.size) { i ->
                 val f = list[i]
                 val value = m.edits[f.id] ?: f.value
-                val mono = if (f.kind == Kind.HEX) FontFamily.Monospace else null
                 SegmentedListItem(
                     onClick = { if (f.kind == Kind.BOOL) m.edits[f.id] = (!value.toBoolean()).toString() else editing = f },
                     shapes = ListItemDefaults.segmentedShapes(i, list.size),
                     colors = ListItemDefaults.segmentedColors(),
-                    supportingContent = { Text(value, maxLines = 2, fontFamily = mono) },
+                    supportingContent = { Text(value, maxLines = 2) },
                     trailingContent = if (f.kind == Kind.BOOL) ({ Switch(value.toBoolean(), { m.edits[f.id] = it.toString() }) }) else null,
-                ) { Text(f.name, fontFamily = mono) }
+                ) { Text(f.name) }
             }
         }
     }
@@ -229,49 +218,15 @@ fun EditorScreen(m: EditorModel, update: UpdateModel) {
             title = { Text(f.name) },
             text = {
                 OutlinedTextField(text, { text = it }, isError = !valid,
-                    textStyle = if (f.kind == Kind.HEX) LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace) else LocalTextStyle.current,
                     supportingText = {
                         Text(
-                            when {
-                                valid -> "Asli: ${f.value.take(60)}"
-                                f.kind == Kind.HEX -> "Hex tidak valid atau jumlah byte berubah"
-                                else -> "Masukkan angka yang valid"
-                            }
+                            if (valid) tr("Asli", "Original") + ": ${f.value.take(60)}"
+                            else tr("Masukkan angka yang valid", "Enter a valid number")
                         )
                     })
             },
-            confirmButton = { Button(onClick = { m.edits[f.id] = text; editing = null }, enabled = valid, shapes = ButtonDefaults.shapes()) { Text("Terapkan") } },
-            dismissButton = { TextButton(onClick = { m.edits.remove(f.id); editing = null }) { Text("Kembalikan asli") } },
+            confirmButton = { Button(onClick = { m.edits[f.id] = text; editing = null }, enabled = valid, shapes = ButtonDefaults.shapes()) { Text(tr("Terapkan", "Apply")) } },
+            dismissButton = { TextButton(onClick = { m.edits.remove(f.id); editing = null }) { Text(tr("Kembalikan asli", "Restore original")) } },
         )
     }
-
-    if (showUpdate) UpdateDialog(update) { showUpdate = false }
 }
-
-@Composable
-fun UpdateDialog(u: UpdateModel, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Versi ${BuildConfig.VERSION_NAME}") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
-                Text(u.status)
-                if (u.busy) {
-                    if (u.downloading) LinearWavyProgressIndicator(progress = { u.progress }, modifier = Modifier.fillMaxWidth())
-                    else LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-                }
-            }
-        },
-        confirmButton = {
-            Button(enabled = !u.busy, shapes = ButtonDefaults.shapes(), onClick = {
-                scope.launch { if (u.release == null) u.check() else u.install(context) }
-            }) { Text(if (u.release == null) "Cek ulang" else "Unduh dan pasang") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Tutup") } },
-    )
-}
-
-@Composable
-fun OnlineScreenPlaceholder() = Unit

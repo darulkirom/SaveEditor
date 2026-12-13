@@ -8,7 +8,7 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.zip.*
 
-enum class Kind(val label: String) { NUMBER("Angka"), TEXT("Teks"), BOOL("Boolean"), HEX("Hex") }
+enum class Kind { NUMBER, TEXT, BOOL }
 
 data class Field(val id: Int, val group: String, val name: String, val value: String, val kind: Kind)
 
@@ -19,48 +19,40 @@ class SaveDoc(val format: String, val fields: List<Field>, val write: (Map<Int, 
 
 object SaveCodec {
     const val MAX_BYTES = 8 * 1024 * 1024
-    private const val HEX_MAX = 2 * 1024 * 1024
-    private const val ROW = 16
-    private const val BLOCK = 4096
 
-    /**
-     * [binary] true: file yang tidak dikenali dibuka sebagai hex.
-     * false: dipakai untuk menebak lapisan (Base64, RPG Maker), gagal bila bukan format yang dikenal.
-     */
-    fun open(bytes: ByteArray, depth: Int = 0, binary: Boolean = true): SaveDoc {
-        require(depth < 5) { "Lapisan file terlalu dalam" }
-        require(bytes.isNotEmpty()) { "File kosong" }
+    private fun unsupported() = tr("Format file ini belum didukung", "This file format is not supported yet")
+
+    fun open(bytes: ByteArray, depth: Int = 0): SaveDoc {
+        require(depth < 5) { tr("Lapisan file terlalu dalam", "File is nested too deeply") }
+        require(bytes.isNotEmpty()) { tr("File kosong", "File is empty") }
         if (bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
             val raw = GZIPInputStream(bytes.inputStream()).use { it.readLimited() }
-            return open(raw, depth + 1, binary).wrap("GZip") { out ->
+            return open(raw, depth + 1).wrap("GZip") { out ->
                 ByteArrayOutputStream().also { b -> GZIPOutputStream(b).use { it.write(out) } }.toByteArray()
             }
         }
         if (bytes[0] == 0x78.toByte()) {
             val raw = runCatching { InflaterInputStream(bytes.inputStream()).use { it.readLimited() } }.getOrNull()
-            if (raw != null) return open(raw, depth + 1, binary).wrap("Zlib") { out ->
+            if (raw != null) return open(raw, depth + 1).wrap("Zlib") { out ->
                 ByteArrayOutputStream().also { b -> DeflaterOutputStream(b).use { it.write(out) } }.toByteArray()
             }
         }
         val text = runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString() }.getOrNull()
-            ?: return if (binary) hex(bytes) else error("Format biner ini belum didukung")
+            ?: error(unsupported())
         // RPG Maker MZ: byte zlib disimpan sebagai string UTF-8
         if (text.startsWith("x") && text.all { it.code < 256 }) {
-            val inner = runCatching { open(text.toByteArray(Charsets.ISO_8859_1), depth + 1, false) }.getOrNull()
+            val inner = runCatching { open(text.toByteArray(Charsets.ISO_8859_1), depth + 1) }.getOrNull()
             if (inner != null) return inner.wrap("RPG Maker MZ") { String(it, Charsets.ISO_8859_1).toByteArray() }
         }
         val t = text.removePrefix("\uFEFF").trim()
         if (t.startsWith("{") || t.startsWith("[")) return json(t)
         if (t.length >= 8 && t.length % 4 == 0 && t.matches(Regex("[A-Za-z0-9+/]+={0,2}"))) {
-            val inner = runCatching { open(Base64.decode(t, Base64.DEFAULT), depth + 1, false) }.getOrNull()
+            val inner = runCatching { open(Base64.decode(t, Base64.DEFAULT), depth + 1) }.getOrNull()
             if (inner != null) return inner.wrap("Base64") { Base64.encode(it, Base64.NO_WRAP) }
         }
         // Teks yang berisi karakter kontrol sebenarnya data biner
-        if (text.any { it.code < 32 && it != '\t' && it != '\r' && it != '\n' }) {
-            return if (binary) hex(bytes) else error("Format biner ini belum didukung")
-        }
-        val doc = runCatching { if ("<map" in t) prefs(text) else ini(text) }
-        return doc.getOrElse { if (binary) hex(bytes) else throw it }
+        if (text.any { it.code < 32 && it != '\t' && it != '\r' && it != '\n' }) error(unsupported())
+        return if ("<map" in t) prefs(text) else ini(text)
     }
 
     private fun java.io.InputStream.readLimited(): ByteArray {
@@ -70,52 +62,17 @@ object SaveCodec {
             val n = read(buf)
             if (n < 0) return out.toByteArray()
             out.write(buf, 0, n)
-            require(out.size() <= MAX_BYTES) { "Hasil ekstrak terlalu besar" }
+            require(out.size() <= MAX_BYTES) { tr("Hasil ekstrak terlalu besar", "Extracted data is too large") }
         }
-    }
-
-    fun hexBytes(s: String): ByteArray {
-        val clean = s.filterNot { it.isWhitespace() }
-        require(clean.isNotEmpty() && clean.length % 2 == 0 && clean.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) { "Hex tidak valid" }
-        return ByteArray(clean.length / 2) { clean.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
     }
 
     fun convert(value: String, kind: Kind): Any = when (kind) {
         Kind.BOOL -> value.toBooleanStrict()
         Kind.NUMBER -> value.toLongOrNull() ?: value.toDouble().also { require(it.isFinite()) }
         Kind.TEXT -> value
-        Kind.HEX -> hexBytes(value)
     }
 
-    /** Nilai valid untuk field ini; baris hex harus tetap sama jumlah byte-nya. */
-    fun valid(text: String, f: Field): Boolean = runCatching {
-        val v = convert(text, f.kind)
-        if (v is ByteArray) require(v.size == hexBytes(f.value).size)
-    }.isSuccess
-
-    /** Mode hex: satu field per 16 byte, dikelompokkan per 4 KB. Panjang file tidak berubah. */
-    private fun hex(bytes: ByteArray): SaveDoc {
-        require(bytes.size <= HEX_MAX) { "File biner terlalu besar untuk mode hex (maksimal 2 MB)" }
-        val rows = (bytes.size + ROW - 1) / ROW
-        val fields = ArrayList<Field>(rows)
-        for (i in 0 until rows) {
-            val start = i * ROW
-            val end = minOf(start + ROW, bytes.size)
-            val ascii = CharArray(end - start) { val c = bytes[start + it].toInt() and 0xFF; if (c in 32..126) c.toChar() else '.' }
-            val hexText = (start until end).joinToString(" ") { "%02X".format(bytes[it].toInt() and 0xFF) }
-            fields += Field(i, "0x%06X".format(start / BLOCK * BLOCK), "%06X  %s".format(start, String(ascii)), hexText, Kind.HEX)
-        }
-        return SaveDoc("Biner (mode hex)", fields) { edits ->
-            val out = bytes.copyOf()
-            edits.forEach { (id, v) ->
-                val b = hexBytes(v)
-                val start = id * ROW
-                require(start + b.size <= out.size && b.size == minOf(ROW, bytes.size - start)) { "Jumlah byte harus tetap" }
-                b.copyInto(out, start)
-            }
-            out
-        }
-    }
+    fun valid(text: String, f: Field): Boolean = runCatching { convert(text, f.kind) }.isSuccess
 
     private fun json(text: String): SaveDoc {
         fun walk(node: Any, path: String, visit: (String, String, Any, (Any) -> Unit) -> Unit) {
@@ -130,7 +87,7 @@ object SaveCodec {
         val fields = mutableListOf<Field>()
         walk(parse(), "") { group, name, v, _ ->
             val kind = when (v) { is Boolean -> Kind.BOOL; is Number -> Kind.NUMBER; else -> Kind.TEXT }
-            fields += Field(fields.size, group.ifEmpty { "Utama" }, name, v.toString(), kind)
+            fields += Field(fields.size, group.ifEmpty { tr("Utama", "Main") }, name, v.toString(), kind)
         }
         return SaveDoc("JSON", fields) { edits ->
             if (edits.isEmpty()) return@SaveDoc text.toByteArray()
@@ -169,14 +126,14 @@ object SaveCodec {
             val v = m.groups[2]!!
             ranges += v.range
             val kind = if (v.value.toDoubleOrNull() != null) Kind.NUMBER else Kind.TEXT
-            val group = sections.lastOrNull { it.range.first < m.range.first }?.groupValues?.get(1) ?: "Utama"
+            val group = sections.lastOrNull { it.range.first < m.range.first }?.groupValues?.get(1) ?: tr("Utama", "Main")
             Field(i, group, m.groupValues[1], v.value, kind)
         }.toList()
         return ranged("Key=Value", text, fields, ranges) { it.replace("\n", " ").replace("\r", "") }
     }
 
     private fun ranged(format: String, text: String, fields: List<Field>, ranges: List<IntRange>, escape: (String) -> String): SaveDoc {
-        require(fields.isNotEmpty()) { "Tidak ada nilai yang bisa diedit (format belum didukung)" }
+        require(fields.isNotEmpty()) { unsupported() }
         return SaveDoc(format, fields) { edits ->
             val out = StringBuilder(text)
             edits.keys.sortedDescending().forEach { i ->
