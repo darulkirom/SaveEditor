@@ -145,7 +145,8 @@ fun EditorScreen(m: EditorModel) {
                 }
                 val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "save.dat"
-                name to SaveCodec.open(bytes)
+                // Format teks dibaca di HP; selain itu dikonversi server.
+                name to (runCatching { SaveCodec.open(bytes) }.getOrNull() ?: Remote.open(bytes, name))
             }
             m.edits.clear()
             m.fileName = name
@@ -183,7 +184,10 @@ fun EditorScreen(m: EditorModel) {
         header = {
             if (busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             Text(
-                if (doc == null) tr("Buka file save: JSON, XML, INI, Base64, atau terkompres.", "Open a save file: JSON, XML, INI, Base64, or compressed.")
+                if (doc == null) tr(
+                    "Buka file save. File yang bukan teks diunggah ke saveeditonline.com untuk dikonversi.",
+                    "Open a save file. Non-text files are uploaded to saveeditonline.com for conversion.",
+                )
                 else "Format: ${doc.format}"
             )
             Button(onClick = { open.launch(arrayOf("*/*")) }, enabled = !busy, shapes = ButtonDefaults.shapes()) {
