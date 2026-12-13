@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.materialkolor.PaletteStyle
+import kotlinx.coroutines.launch
 
 @Composable
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {

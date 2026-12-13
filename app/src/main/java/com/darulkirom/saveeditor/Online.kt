@@ -54,7 +54,7 @@ class OnlineWeb(private val activity: ComponentActivity) {
                 }
             }
             webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView, newProgress: Int) { progress = newProgress }
+                override fun onProgressChanged(view: WebView, newProgress: Int) { this@OnlineWeb.progress = newProgress }
                 override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                     chooser?.onReceiveValue(null)
                     chooser = callback
