@@ -17,6 +17,9 @@ class SaveDoc(val format: String, val fields: List<Field>, val write: (Map<Int, 
         SaveDoc("$label › $format", fields) { f(write(it)) }
 }
 
+/**
+ * Semua format dibaca dan ditulis di perangkat. Tidak ada isi file yang dikirim ke server mana pun.
+ */
 object SaveCodec {
     const val MAX_BYTES = 8 * 1024 * 1024
 
@@ -37,8 +40,16 @@ object SaveCodec {
                 ByteArrayOutputStream().also { b -> DeflaterOutputStream(b).use { it.write(out) } }.toByteArray()
             }
         }
-        // Unity (.NET BinaryFormatter): biner, jadi harus dicek sebelum dianggap teks
+        // Unity (.NET BinaryFormatter) dan Ruby Marshal: biner, jadi harus dicek sebelum dianggap teks
         if (NrbfCodec.matches(bytes)) return NrbfCodec.open(bytes)
+        if (MarshalCodec.matches(bytes)) return MarshalCodec.open(bytes)
+        // Teks UTF-16 dengan BOM (umum di game Windows)
+        if (bytes.size > 2 && ((bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) || (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()))) {
+            val charset = if (bytes[0] == 0xFF.toByte()) Charsets.UTF_16LE else Charsets.UTF_16BE
+            val bom = bytes.copyOf(2)
+            val inner = open(String(bytes, 2, bytes.size - 2, charset).toByteArray(Charsets.UTF_8), depth + 1)
+            return inner.wrap("UTF-16") { out -> bom + String(out, Charsets.UTF_8).toByteArray(charset) }
+        }
         val text = runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString() }.getOrNull()
             ?: error(unsupported())
         // RPG Maker MZ: byte zlib disimpan sebagai string UTF-8
@@ -48,6 +59,14 @@ object SaveCodec {
         }
         val t = text.removePrefix("\uFEFF").trim()
         if (t.startsWith("{") || t.startsWith("[")) return json(t)
+        // RPG Maker MV (.rpgsave): JSON dikompres LZString lalu dijadikan Base64
+        if (t.length >= 8 && t.matches(Regex("[A-Za-z0-9+/]+={0,3}"))) {
+            val unpacked = runCatching { LzString.decompressFromBase64(t, MAX_BYTES) }.getOrNull()?.trim()
+            if (unpacked != null && (unpacked.startsWith("{") || unpacked.startsWith("["))) {
+                val doc = runCatching { json(unpacked) }.getOrNull()
+                if (doc != null) return doc.wrap("LZString") { LzString.compressToBase64(String(it, Charsets.UTF_8)).toByteArray() }
+            }
+        }
         if (t.length >= 8 && t.length % 4 == 0 && t.matches(Regex("[A-Za-z0-9+/]+={0,2}"))) {
             val inner = runCatching { open(Base64.decode(t, Base64.DEFAULT), depth + 1) }.getOrNull()
             if (inner != null) return inner.wrap("Base64") { Base64.encode(it, Base64.NO_WRAP) }

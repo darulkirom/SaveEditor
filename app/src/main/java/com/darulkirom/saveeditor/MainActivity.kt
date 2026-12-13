@@ -20,6 +20,40 @@ class EditorModel : ViewModel() {
     var doc by mutableStateOf<SaveDoc?>(null)
     var fileName by mutableStateOf("")
     val edits = mutableStateMapOf<Int, String>()
+
+    /** Pencarian dan filter dipakai bersama oleh panel daftar dan panel detail. */
+    var query by mutableStateOf("")
+    var kind by mutableStateOf<Kind?>(null)
+    var onlyEdited by mutableStateOf(false)
+
+    val filtering: Boolean get() = query.isNotBlank() || kind != null || onlyEdited
+
+    fun load(name: String, doc: SaveDoc) {
+        edits.clear()
+        clearFilters()
+        fileName = name
+        this.doc = doc
+    }
+
+    fun clearFilters() {
+        query = ""
+        kind = null
+        onlyEdited = false
+    }
+
+    /** Simpan perubahan; kalau sama dengan nilai asli, perubahan dibatalkan supaya tidak dihitung sebagai diubah. */
+    fun set(f: Field, value: String) {
+        if (value == f.value) edits.remove(f.id) else edits[f.id] = value
+    }
+
+    /** Cocokkan nama, grup, atau nilai (termasuk nilai yang sudah diedit) dengan pencarian dan filter. */
+    fun matches(f: Field): Boolean {
+        if (kind != null && f.kind != kind) return false
+        if (onlyEdited && f.id !in edits) return false
+        val q = query.trim()
+        if (q.isEmpty()) return true
+        return f.name.contains(q, true) || f.group.contains(q, true) || (edits[f.id] ?: f.value).contains(q, true)
+    }
 }
 
 /** Status versi dan pembaruan. Dicek otomatis sekali saat aplikasi dibuka. */
