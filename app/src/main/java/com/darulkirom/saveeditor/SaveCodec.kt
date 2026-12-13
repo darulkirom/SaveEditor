@@ -10,7 +10,7 @@ import java.util.zip.*
 
 enum class Kind { NUMBER, TEXT, BOOL }
 
-data class Field(val id: Int, val group: String, val name: String, val value: String, val kind: Kind)
+data class Field(val id: Int, val group: String, val name: String, val value: String, val kind: Kind, val check: ((String) -> Boolean)? = null)
 
 class SaveDoc(val format: String, val fields: List<Field>, val write: (Map<Int, String>) -> ByteArray) {
     fun wrap(label: String, f: (ByteArray) -> ByteArray) =
@@ -37,6 +37,8 @@ object SaveCodec {
                 ByteArrayOutputStream().also { b -> DeflaterOutputStream(b).use { it.write(out) } }.toByteArray()
             }
         }
+        // Unity (.NET BinaryFormatter): biner, jadi harus dicek sebelum dianggap teks
+        if (NrbfCodec.matches(bytes)) return NrbfCodec.open(bytes)
         val text = runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString() }.getOrNull()
             ?: error(unsupported())
         // RPG Maker MZ: byte zlib disimpan sebagai string UTF-8
@@ -72,7 +74,7 @@ object SaveCodec {
         Kind.TEXT -> value
     }
 
-    fun valid(text: String, f: Field): Boolean = runCatching { convert(text, f.kind) }.isSuccess
+    fun valid(text: String, f: Field): Boolean = runCatching { convert(text, f.kind) }.isSuccess && (f.check?.invoke(text) ?: true)
 
     private fun json(text: String): SaveDoc {
         fun walk(node: Any, path: String, visit: (String, String, Any, (Any) -> Unit) -> Unit) {
