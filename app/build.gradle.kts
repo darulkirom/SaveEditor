@@ -8,7 +8,9 @@ val repo = System.getenv("GITHUB_REPOSITORY") ?: "darulkirom/SaveEditor"
 
 android {
     namespace = "com.darulkirom.saveeditor"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     defaultConfig {
         applicationId = "com.darulkirom.saveeditor"
         minSdk = 26
