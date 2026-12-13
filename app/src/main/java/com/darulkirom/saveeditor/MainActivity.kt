@@ -21,6 +21,7 @@ class EditorModel : ViewModel() {
 
 class MainActivity : ComponentActivity() {
     private val model: EditorModel by viewModels()
+    private val online = OnlineWeb(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,16 +29,21 @@ class MainActivity : ComponentActivity() {
         setContent {
             val theme = remember { ThemeState(applicationContext) }
             var page by rememberSaveable { mutableIntStateOf(0) }
-            val pages = listOf("Editor" to Icons.Default.Edit, "Tema" to Icons.Default.Settings, "Tentang" to Icons.Default.Info)
+            val pages = listOf(
+                "Editor" to Icons.Default.Edit, "Online" to Icons.Default.Search, "Tema" to Icons.Default.Settings,
+                "Komponen" to Icons.Default.Star, "Tentang" to Icons.Default.Info,
+            )
             AppTheme(theme) {
                 NavigationSuiteScaffold(navigationSuiteItems = {
                     pages.forEachIndexed { i, (label, icon) ->
-                        item(selected = page == i, onClick = { page = i }, icon = { Icon(icon, null) }, label = { Text(label) })
+                        item(selected = page == i, onClick = { page = i }, icon = { Icon(icon, null) }, label = { Text(label, maxLines = 1) })
                     }
                 }) {
                     when (page) {
                         0 -> EditorScreen(model)
-                        1 -> ThemeScreen(theme)
+                        1 -> OnlineScreen(online)
+                        2 -> ThemeScreen(theme)
+                        3 -> ComponentsScreen()
                         else -> AboutScreen()
                     }
                 }

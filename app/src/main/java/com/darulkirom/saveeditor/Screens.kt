@@ -4,11 +4,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.adaptive.layout.AnimatedPane
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
+import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,16 +23,81 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun Page(title: String, snackbar: SnackbarHostState? = null, fab: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+fun Page(
+    title: String,
+    snackbar: SnackbarHostState? = null,
+    onBack: (() -> Unit)? = null,
+    fab: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Scaffold(
-        topBar = { LargeFlexibleTopAppBar(title = { Text(title) }) },
+        topBar = {
+            TopAppBar(title = { Text(title) }, navigationIcon = {
+                if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
+            })
+        },
         snackbarHost = { snackbar?.let { SnackbarHost(it) } },
         floatingActionButton = fab,
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 840.dp).fillMaxSize().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), content = content)
-        }
+        Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), content = content)
     }
+}
+
+data class Tile(val key: String, val title: String, val subtitle: String)
+
+/** Canonical list-detail: grid kartu di panel daftar, isi di panel detail. */
+@Composable
+fun Browser(
+    title: String,
+    tiles: List<Tile>,
+    snackbar: SnackbarHostState? = null,
+    fab: @Composable () -> Unit = {},
+    header: @Composable ColumnScope.() -> Unit = {},
+    detail: @Composable ColumnScope.(String) -> Unit,
+) {
+    val navigator = rememberListDetailPaneScaffoldNavigator<String>()
+    val scope = rememberCoroutineScope()
+    val selected = navigator.currentDestination?.contentKey
+    NavigableListDetailPaneScaffold(
+        navigator = navigator,
+        listPane = {
+            AnimatedPane {
+                Page(title, snackbar, fab = fab) {
+                    header()
+                    LazyVerticalGrid(
+                        GridCells.Adaptive(150.dp), Modifier.weight(1f),
+                        contentPadding = PaddingValues(bottom = 96.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(tiles, key = { it.key }) { tile ->
+                            Card(
+                                onClick = { scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, tile.key) } },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (tile.key == selected) MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
+                                ),
+                                shape = MaterialTheme.shapes.large,
+                            ) {
+                                Column(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(16.dp), Arrangement.spacedBy(4.dp)) {
+                                    Text(tile.title, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2)
+                                    Text(tile.subtitle, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        detailPane = {
+            AnimatedPane {
+                val tile = tiles.firstOrNull { it.key == selected }
+                Page(tile?.title ?: "Detail", onBack = if (navigator.canNavigateBack()) ({ scope.launch { navigator.navigateBack() }; Unit }) else null) {
+                    if (tile == null) Text("Pilih salah satu kartu.") else key(tile.key) { detail(tile.key) }
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -56,8 +125,6 @@ fun EditorScreen(m: EditorModel) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var busy by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<Field?>(null) }
 
     fun task(block: suspend () -> Unit) = scope.launch {
@@ -105,53 +172,39 @@ fun EditorScreen(m: EditorModel) {
     }
 
     val doc = m.doc
-    Page("Save Editor", snackbar, fab = {
-        if (doc != null) ExtendedFloatingActionButton(
-            text = { Text("Simpan (${m.edits.size})") },
-            icon = { Icon(Icons.Default.Done, null) },
-            onClick = { export.launch(m.fileName) },
-        )
-    }) {
-        if (busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-        if (doc == null) {
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp)) {
-                    Text("Buka file save", style = MaterialTheme.typography.headlineSmallEmphasized)
-                    Text("JSON, RPG Maker MZ, Unity PlayerPrefs XML, INI, serta yang dibungkus GZip, Zlib, atau Base64. File diproses di perangkat.")
-                    Button(onClick = { open.launch(arrayOf("*/*")) }, enabled = !busy) { Text("Pilih file") }
-                }
-            }
-            return@Page
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(m.fileName, style = MaterialTheme.typography.titleMediumEmphasized)
-                Text("${doc.format}, ${doc.fields.size} nilai", style = MaterialTheme.typography.bodySmall)
-            }
-            FilledTonalButton(onClick = { open.launch(arrayOf("*/*")) }) { Text("Ganti") }
-        }
+    val groups = doc?.fields?.groupBy { it.group }.orEmpty()
+    Browser(
+        title = "Save Editor",
+        tiles = groups.map { (name, list) -> Tile(name, name, "${list.size} nilai") },
+        snackbar = snackbar,
+        fab = {
+            if (doc != null) ExtendedFloatingActionButton(
+                text = { Text("Simpan (${m.edits.size})") },
+                icon = { Icon(Icons.Default.Done, null) },
+                onClick = { export.launch(m.fileName) },
+            )
+        },
+        header = {
+            if (busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+            Text(if (doc == null) "JSON, RPG Maker MZ, PlayerPrefs XML, INI. Format lain: pakai tab Online." else "${m.fileName} (${doc.format})")
+            Button(onClick = { open.launch(arrayOf("*/*")) }, enabled = !busy) { Text(if (doc == null) "Pilih file" else "Ganti file") }
+        },
+    ) { group ->
+        var query by remember { mutableStateOf("") }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("Cari nama, grup, atau nilai") }, leadingIcon = { Icon(Icons.Default.Search, null) })
-        Choices(listOf("Semua") + Kind.entries.map { it.label }, filter) { filter = it }
-        val groups = doc.fields.filter { f ->
-            (filter == 0 || f.kind.ordinal == filter - 1) &&
-                (f.name.contains(query, true) || f.group.contains(query, true) || (m.edits[f.id] ?: f.value).contains(query, true))
-        }.groupBy { it.group }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            if (groups.isEmpty()) item { Text("Tidak ada yang cocok. Ubah kata kunci atau filter.") }
-            groups.forEach { (group, list) ->
-                item { Text(group, Modifier.padding(top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmallEmphasized, color = MaterialTheme.colorScheme.primary) }
-                items(list.size) { i ->
-                    val f = list[i]
-                    val value = m.edits[f.id] ?: f.value
-                    SegmentedListItem(
-                        onClick = { if (f.kind == Kind.BOOL) m.edits[f.id] = (!value.toBoolean()).toString() else editing = f },
-                        shapes = ListItemDefaults.segmentedShapes(i, list.size),
-                        colors = ListItemDefaults.segmentedColors(),
-                        supportingContent = if (f.kind == Kind.BOOL) null else ({ Text(value, maxLines = 2) }),
-                        trailingContent = if (f.kind == Kind.BOOL) ({ Switch(value.toBoolean(), { m.edits[f.id] = it.toString() }) }) else null,
-                    ) { Text(f.name) }
-                }
+            label = { Text("Cari nama atau nilai") }, leadingIcon = { Icon(Icons.Default.Search, null) })
+        val list = groups[group].orEmpty().filter { it.name.contains(query, true) || (m.edits[it.id] ?: it.value).contains(query, true) }
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            items(list.size) { i ->
+                val f = list[i]
+                val value = m.edits[f.id] ?: f.value
+                SegmentedListItem(
+                    onClick = { if (f.kind == Kind.BOOL) m.edits[f.id] = (!value.toBoolean()).toString() else editing = f },
+                    shapes = ListItemDefaults.segmentedShapes(i, list.size),
+                    colors = ListItemDefaults.segmentedColors(),
+                    supportingContent = { Text(value, maxLines = 2) },
+                    trailingContent = if (f.kind == Kind.BOOL) ({ Switch(value.toBoolean(), { m.edits[f.id] = it.toString() }) }) else null,
+                ) { Text(f.name) }
             }
         }
     }
@@ -173,37 +226,6 @@ fun EditorScreen(m: EditorModel) {
 }
 
 @Composable
-fun ThemeScreen(t: ThemeState) = Page("Theme builder") {
-    Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp)) {
-        Text("Mode tampilan", style = MaterialTheme.typography.titleMedium)
-        Choices(listOf("Sistem", "Terang", "Gelap"), t.mode) { t.mode = it; t.save() }
-        Text("Warna dasar: ${t.hue.toInt()}°")
-        Slider(t.hue, { t.hue = it }, valueRange = 0f..359f, enabled = !t.dynamic, onValueChangeFinished = { t.save() })
-        Text("Kekuatan warna: ${(t.chroma * 100).toInt()}%")
-        Slider(t.chroma, { t.chroma = it }, valueRange = 0.1f..1f, enabled = !t.dynamic, onValueChangeFinished = { t.save() })
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Warna dinamis (Android 12+)", Modifier.weight(1f))
-            Switch(t.dynamic, { t.dynamic = it; t.save() })
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Hitam AMOLED", Modifier.weight(1f))
-            Switch(t.amoled, { t.amoled = it; t.save() })
-        }
-        Text("Pratinjau", style = MaterialTheme.typography.titleMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({}) { Text("Utama") }
-            FilledTonalButton({}) { Text("Tonal") }
-            OutlinedButton({}) { Text("Garis") }
-            FilterChip(selected = true, onClick = {}, label = { Text("Chip") })
-            AssistChip(onClick = {}, label = { Text("Bantuan") })
-            SmallFloatingActionButton({}) { Icon(Icons.Default.Add, "Tambah") }
-            LoadingIndicator()
-            CircularWavyProgressIndicator()
-        }
-    }
-}
-
-@Composable
 fun AboutScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -213,7 +235,7 @@ fun AboutScreen() {
     var progress by remember { mutableFloatStateOf(0f) }
 
     Page("Tentang") {
-        ElevatedCard(Modifier.fillMaxWidth()) {
+        ElevatedCard(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
             Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp)) {
                 Text("Pembaruan aplikasi", style = MaterialTheme.typography.titleLargeEmphasized)
                 Text(status)
@@ -240,6 +262,5 @@ fun AboutScreen() {
                 }) { Text(if (release == null) "Cek pembaruan" else "Unduh dan pasang") }
             }
         }
-        Text("Belum didukung: RPG Maker MV (.rpgsave), Ren'Py, Unreal GVAS, Godot biner, Flash .sol, dan ES3 terenkripsi. Selalu simpan cadangan file asli.")
     }
 }
