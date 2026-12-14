@@ -2,7 +2,11 @@ name: Build APK
 on:
   push:
     branches: [main]
-  workflow_dispatch:
+
+concurrency:
+  group: build-apk-main
+  cancel-in-progress: true
+
 permissions:
   contents: write
 jobs:
