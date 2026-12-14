@@ -2,11 +2,6 @@ name: Build APK
 on:
   push:
     branches: [main]
-  workflow_dispatch:
-
-concurrency:
-  group: build-apk-main
-  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -32,10 +27,24 @@ jobs:
       - run: gradle :app:assembleRelease --stacktrace
       - run: cp app/build/outputs/apk/release/app-release.apk SaveEditor-1.0.${{ github.run_number }}.apk
       - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
         with:
           name: SaveEditor
           path: SaveEditor-*.apk
       - name: Release
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v${{ github.run_number }} SaveEditor-*.apk --title "1.0.${{ github.run_number }}" --generate-notes
+        run: |
+          tag="v${{ github.run_number }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            exit 0
+          fi
+          shopt -s nullglob
+          files=(SaveEditor-*.apk)
+          if (( ${#files[@]} > 0 )); then
+            gh release create "$tag" "${files[@]}" --title "1.0.${{ github.run_number }}" --generate-notes
+          else
+            gh release create "$tag" --title "1.0.${{ github.run_number }}" --generate-notes
+          fi
