@@ -44,33 +44,56 @@ fun tr(id: String, en: String) = if (Prefs.lang == "en") en else id
 fun SettingsScreen(u: UpdateModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    Page(tr("Setting", "Settings")) {
+    Page(
+        tr("Setting", "Settings"),
+        subtitle = tr("Atur tampilan dan preferensi aplikasi", "Customize the app's appearance and preferences"),
+    ) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
-            Section(tr("Tema", "Theme")) {
+            Section(
+                tr("Tema", "Theme"),
+                tr("Pilih tampilan yang nyaman atau ikuti pengaturan perangkat.", "Choose a comfortable look or follow your device setting."),
+            ) {
                 Choices(listOf(tr("Sistem", "System"), tr("Terang", "Light"), tr("Gelap", "Dark")), Prefs.theme) { Prefs.updateTheme(it) }
             }
-            Section(tr("Bahasa", "Language")) {
+            Section(
+                tr("Bahasa", "Language"),
+                tr("Bahasa yang digunakan di seluruh aplikasi.", "Language used throughout the app."),
+            ) {
                 Choices(listOf("Indonesia", "English"), if (Prefs.lang == "en") 1 else 0) { Prefs.updateLang(if (it == 1) "en" else "id") }
             }
-            Section(tr("Versi", "Version") + " ${BuildConfig.VERSION_NAME}") {
-                Text(u.status())
+            Section(
+                tr("Versi", "Version") + " ${BuildConfig.VERSION_NAME}",
+                tr("Periksa pembaruan aplikasi.", "Check for app updates."),
+            ) {
+                Text(u.status(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (u.busy) {
                     if (u.downloading) LinearWavyProgressIndicator(progress = { u.progress }, modifier = Modifier.fillMaxWidth())
                     else LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                 }
-                Button(enabled = !u.busy, shapes = ButtonDefaults.shapes(), onClick = {
-                    scope.launch { if (u.release == null) u.check() else u.install(context) }
-                }) { Text(if (u.release == null) tr("Cek pembaruan", "Check for updates") else tr("Unduh dan pasang", "Download and install")) }
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !u.busy,
+                    shapes = ButtonDefaults.shapes(),
+                    onClick = { scope.launch { if (u.release == null) u.check() else u.install(context) } },
+                ) {
+                    Text(if (u.release == null) tr("Cek pembaruan", "Check for updates") else tr("Unduh dan pasang", "Download and install"))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
-        Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMediumEmphasized)
+private fun Section(title: String, description: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
+            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HorizontalDivider()
             content()
         }
     }

@@ -99,14 +99,30 @@ fun Browser(
                                 ),
                                 shape = MaterialTheme.shapes.large,
                             ) {
-                                Column(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(16.dp), Arrangement.spacedBy(4.dp)) {
-                                    Text(tile.title, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2)
-                                    Text(tile.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (tile.edited > 0) Text(
-                                        "${tile.edited} " + tr("diubah", "edited"),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
+                                Column(
+                                    Modifier.fillMaxWidth().heightIn(min = 132.dp).padding(16.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Surface(
+                                        shape = MaterialTheme.shapes.large,
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                    ) {
+                                        Text(
+                                            tile.title.take(1).uppercase(),
+                                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            style = MaterialTheme.typography.titleMediumEmphasized,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(tile.title, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2)
+                                        Text(tile.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (tile.edited > 0) Text(
+                                            "${tile.edited} " + tr("diubah", "edited"),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -281,11 +297,22 @@ private fun FileCard(doc: SaveDoc?, busy: Boolean, onOpen: () -> Unit) {
     Card(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(20.dp), Arrangement.spacedBy(16.dp)) {
             if (doc == null) {
-                Text(tr("Buka file save", "Open a save file"), style = MaterialTheme.typography.titleMediumEmphasized)
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = null,
+                        Modifier.padding(14.dp).size(28.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                Text(tr("Mulai dari file save", "Start with a save file"), style = MaterialTheme.typography.headlineSmall)
                 Text(
                     tr(
                         "JSON, XML PlayerPrefs, INI, Base64, GZip/Zlib, RPG Maker (MV, MZ, XP, VX, Ace), dan Unity .dat. Semua dibaca di perangkat, isi file tidak dikirim ke server mana pun.",
@@ -294,9 +321,25 @@ private fun FileCard(doc: SaveDoc?, busy: Boolean, onOpen: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(onClick = onOpen, enabled = !busy, shapes = ButtonDefaults.shapes()) { Text(tr("Pilih file", "Choose file")) }
+                Button(onClick = onOpen, enabled = !busy, shapes = ButtonDefaults.shapes()) {
+                    Icon(Icons.Default.Edit, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Pilih file save", "Choose save file"))
+                }
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = null,
+                            Modifier.padding(12.dp).size(24.dp),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(doc.format, style = MaterialTheme.typography.titleMediumEmphasized)
                         Text(
@@ -305,7 +348,11 @@ private fun FileCard(doc: SaveDoc?, busy: Boolean, onOpen: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = onOpen, enabled = !busy) { Text(tr("Ganti file", "Change file")) }
+                    TextButton(onClick = onOpen, enabled = !busy) {
+                        Icon(Icons.Default.Edit, null)
+                        Spacer(Modifier.width(4.dp))
+                        Text(tr("Ganti", "Change"))
+                    }
                 }
             }
         }
@@ -331,11 +378,19 @@ private fun FilterBar(m: EditorModel, shown: Int, total: Int) {
             KindChip(tr("Saklar", "Toggles"), m.kind == Kind.BOOL) { m.kind = if (m.kind == Kind.BOOL) null else Kind.BOOL }
             KindChip(tr("Diubah", "Edited"), m.onlyEdited) { m.onlyEdited = !m.onlyEdited }
         }
-        if (m.filtering) Text(
-            "$shown / $total " + tr("nilai", "values"),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (m.filtering) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Text(
+                    "$shown / $total " + tr("nilai ditampilkan", "values shown"),
+                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+        }
     }
 }
 
