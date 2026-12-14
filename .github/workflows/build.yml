@@ -28,13 +28,12 @@ jobs:
       - run: gradle :app:assembleRelease --stacktrace
       - run: cp app/build/outputs/apk/release/app-release.apk SaveEditor-1.0.${{ github.run_number }}.apk
       - uses: actions/upload-artifact@v4
-        if: always()
-        continue-on-error: true
+        if: success()
         with:
           name: SaveEditor
           path: SaveEditor-*.apk
       - name: Release
-        if: always()
+        if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -44,8 +43,8 @@ jobs:
           fi
           shopt -s nullglob
           files=(SaveEditor-*.apk)
-          if (( ${#files[@]} > 0 )); then
-            gh release create "$tag" "${files[@]}" --title "1.0.${{ github.run_number }}" --generate-notes
-          else
-            gh release create "$tag" --title "1.0.${{ github.run_number }}" --generate-notes
+          if (( ${#files[@]} == 0 )); then
+            echo "APK was not generated; refusing to create an empty release."
+            exit 1
           fi
+          gh release create "$tag" "${files[@]}" --title "1.0.${{ github.run_number }}" --generate-notes

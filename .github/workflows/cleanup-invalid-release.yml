@@ -1,0 +1,13 @@
+name: Remove invalid v17 release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete invalid release and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete v17 --yes --cleanup-tag
