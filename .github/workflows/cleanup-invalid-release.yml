@@ -10,4 +10,4 @@ jobs:
       - name: Delete invalid release and tag
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release delete v17 --yes --cleanup-tag
+        run: gh release delete v17 --repo darulkirom/SaveEditor --yes --cleanup-tag
