@@ -10,11 +10,9 @@ object BinaryCodecs {
 
     private val entries = listOf(
         Entry(JavaSerialCodec.FORMAT, JavaSerialCodec::matches, JavaSerialCodec::open),
-        Entry(PickleCodec.FORMAT, PickleCodec::matches, PickleCodec::open),
         Entry(PhpSerializeCodec.FORMAT, PhpSerializeCodec::matches, PhpSerializeCodec::open),
         Entry(NbtCodec.FORMAT, NbtCodec::matches, NbtCodec::open),
         Entry(BsonCodec.FORMAT, BsonCodec::matches, BsonCodec::open),
-        Entry(MsgPackCodec.FORMAT, MsgPackCodec::matches, MsgPackCodec::open),
     )
 
     /** Nama semua format yang dikenali, untuk ditampilkan di layar bantuan. */
