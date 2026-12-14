@@ -76,9 +76,9 @@ class UpdateModel : ViewModel() {
         busy = true
         runCatching {
             val latest = withContext(Dispatchers.IO) { Updater.latest() }
-            if (latest.code > BuildConfig.VERSION_CODE) {
+            if (Updater.hasUpdate(latest, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)) {
                 release = latest
-                status = { tr("Tersedia versi", "Version available") + " 1.0.${latest.code}\n${latest.notes}" }
+                status = { tr("Tersedia versi", "Version available") + " ${latest.version}\n${latest.notes}" }
             } else status = { tr("Sudah versi terbaru", "You are up to date") }
         }.onFailure { e -> status = { tr("Gagal cek pembaruan", "Update check failed") + ": ${e.message}" } }
         busy = false
